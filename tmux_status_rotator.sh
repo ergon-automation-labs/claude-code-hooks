@@ -30,54 +30,60 @@ get_streak() {
 }
 
 get_system_event_message() {
-  # Check for real system events and provide motivation based on them
-  # Motivational messages tied to actual accomplishments (dopamine hits!)
+  # Check for real system events and provide motivation with accountability
+  # Show: What was accomplished + Who/What did it
 
   # Check if a task was just completed (recent in bridge)
-  local recent_task=$(nats request --server nats://localhost:4222 'bridge.task.list' '{}' --timeout 1s 2>/dev/null | \
-    jq '.data.tasks[]? | select(.status == "completed") | .updated_at' 2>/dev/null | sort -r | head -1)
+  local task_response=$(nats request --server nats://localhost:4222 'bridge.task.list' '{}' --timeout 1s 2>/dev/null)
+  local recent_task=$(echo "$task_response" | jq '.data.tasks[]? | select(.status == "completed") | {title, updated_at, owner, assigned_to} | @json' 2>/dev/null | tail -1)
+
   if [[ -n "$recent_task" ]]; then
-    local task_ts=$(echo "$recent_task" | tr -d '"')
-    local task_sec=$(date -j -f "%Y-%m-%dT%H:%M:%S%z" "$task_ts" "+%s" 2>/dev/null || date -d "$task_ts" "+%s" 2>/dev/null || echo 0)
-    local now_sec=$(date +%s)
-    local diff=$((now_sec - task_sec))
-    if [[ $diff -lt 300 ]]; then  # Within last 5 minutes
-      # Varied motivational messages
-      local msgs=(
-        "🎉 Done! That's a win"
-        "✅ Task crushed"
-        "💪 Momentum building"
-        "🚀 You're on fire"
-        "⭐ Another one down"
-      )
-      local idx=$((RANDOM % ${#msgs[@]}))
-      echo "${msgs[$idx]}"
-      return 0
+    local task_obj=$(echo "$recent_task" | jq -r '.' 2>/dev/null)
+    local task_ts=$(echo "$task_obj" | jq -r '.updated_at // ""' 2>/dev/null)
+    local task_title=$(echo "$task_obj" | jq -r '.title // "Task"' 2>/dev/null | cut -c1-40)
+    local task_owner=$(echo "$task_obj" | jq -r '.owner // .assigned_to // "system"' 2>/dev/null | cut -c1-20)
+
+    if [[ -n "$task_ts" ]]; then
+      local task_sec=$(date -j -f "%Y-%m-%dT%H:%M:%S%z" "$task_ts" "+%s" 2>/dev/null || date -d "$task_ts" "+%s" 2>/dev/null || echo 0)
+      local now_sec=$(date +%s)
+      local diff=$((now_sec - task_sec))
+      if [[ $diff -lt 300 ]]; then  # Within last 5 minutes
+        echo "✅ \"$task_title\" → done (by: $task_owner)"
+        return 0
+      fi
     fi
   fi
 
-  # Check if a project was just started or moved (recent change)
-  local recent_project=$(nats request --server nats://localhost:4222 'bridge.project.list' '{}' --timeout 1s 2>/dev/null | \
-    jq '.data.projects[]? | .updated_at' 2>/dev/null | sort -r | head -1)
+  # Check if a project was just started or moved (recent change with details)
+  local project_response=$(nats request --server nats://localhost:4222 'bridge.project.list' '{}' --timeout 1s 2>/dev/null)
+  local recent_project=$(echo "$project_response" | jq '.data.projects[]? | {name, status, updated_at} | @json' 2>/dev/null | sort -r | head -1)
+
   if [[ -n "$recent_project" ]]; then
-    local proj_ts=$(echo "$recent_project" | tr -d '"')
-    local proj_sec=$(date -j -f "%Y-%m-%dT%H:%M:%S%z" "$proj_ts" "+%s" 2>/dev/null || date -d "$proj_ts" "+%s" 2>/dev/null || echo 0)
-    local now_sec=$(date +%s)
-    local diff=$((now_sec - proj_sec))
-    if [[ $diff -lt 600 ]]; then  # Within last 10 minutes
-      echo "🎯 Project shifted → forward motion"
-      return 0
+    local proj_obj=$(echo "$recent_project" | jq -r '.' 2>/dev/null)
+    local proj_ts=$(echo "$proj_obj" | jq -r '.updated_at // ""' 2>/dev/null)
+    local proj_name=$(echo "$proj_obj" | jq -r '.name // "Project"' 2>/dev/null | cut -c1-35)
+    local proj_status=$(echo "$proj_obj" | jq -r '.status // "active"' 2>/dev/null)
+
+    if [[ -n "$proj_ts" ]]; then
+      local proj_sec=$(date -j -f "%Y-%m-%dT%H:%M:%S%z" "$proj_ts" "+%s" 2>/dev/null || date -d "$proj_ts" "+%s" 2>/dev/null || echo 0)
+      local now_sec=$(date +%s)
+      local diff=$((now_sec - proj_sec))
+      if [[ $diff -lt 600 ]]; then  # Within last 10 minutes
+        echo "🎯 \"$proj_name\" → $proj_status (GTD bridge)"
+        return 0
+      fi
     fi
   fi
 
   # Check for recent companion reflections (autonomous system thinking about you)
   local recent_obs=$(find ~/.cache/companion_observations -type f -mmin -30 2>/dev/null | head -1)
   if [[ -n "$recent_obs" ]]; then
-    echo "🧠 Companion reflected — you're being seen"
+    local obs_name=$(basename "$recent_obs" | cut -c1-30)
+    echo "🧠 Companion: $obs_name (autonomous reflection)"
     return 0
   fi
 
-  # Check if wrong turns count has decreased (improvement)
+  # Check if wrong turns count has decreased (improvement with agent attribution)
   local tally_file=".cache/wrong_turns/tally.jsonl"
   local prev_count_file="/tmp/tally_prev_count"
   if [[ -f "$tally_file" ]]; then
@@ -86,7 +92,9 @@ get_system_event_message() {
       local prev=$(cat "$prev_count_file" 2>/dev/null)
       if [[ $current -lt $prev ]]; then
         local reduction=$((prev - current))
-        echo "🎉 Fixed $reduction wrong turns — learning faster"
+        # Try to find which agent fixed these (from recent wrong-turn logs)
+        local latest_fixed=$(tail -n 1 "$tally_file" 2>/dev/null | jq -r '.agent // .classifier // "system"' 2>/dev/null)
+        echo "🔧 Fixed $reduction wrong turns (agent: $latest_fixed → improving)"
         echo "$current" > "$prev_count_file"
         return 0
       fi
@@ -94,14 +102,16 @@ get_system_event_message() {
     echo "$current" > "$prev_count_file"
   fi
 
-  # Check for recent bot deployment success (from ecosystem snapshot)
+  # Check for recent bot deployment success (show which bot)
   local snapshot_file="config/ecosystem_versions.toml"
   if [[ -f "$snapshot_file" ]]; then
     local snapshot_ts=$(stat -f %m "$snapshot_file" 2>/dev/null || stat -c %Y "$snapshot_file" 2>/dev/null)
     local now_sec=$(date +%s)
     local diff=$((now_sec - snapshot_ts))
     if [[ $diff -lt 600 ]]; then  # Within last 10 minutes
-      echo "⚙️ Deploy succeeded → system updated"
+      # Find most recently updated bot from git log
+      local latest_deployed=$(git log --oneline -1 "$snapshot_file" 2>/dev/null | grep -o "bot_[a-z_]*\|v[0-9.]*" | head -1 || echo "system")
+      echo "⚙️ Deploy: $latest_deployed → live (from: git+salt)"
       return 0
     fi
   fi
