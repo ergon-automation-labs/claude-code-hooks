@@ -76,7 +76,8 @@ get_system_event_message() {
   fi
 
   # Check for recent companion reflections (autonomous system thinking about you)
-  local recent_obs=$(find ~/.cache/companion_observations -type f -mmin -30 2>/dev/null | head -1)
+  # Reflections written to PARA in ~/Documents/personal_os/areas/companion/reflections/
+  local recent_obs=$(find ~/Documents/personal_os/areas/companion/reflections -type f -mmin -30 2>/dev/null | sort -r | head -1)
   if [[ -n "$recent_obs" ]]; then
     local obs_name=$(basename "$recent_obs" | cut -c1-30)
     echo "🧠 Companion: $obs_name (autonomous reflection)"
