@@ -140,4 +140,10 @@ bot_name=$(basename "$bot_root")
 echo "Running :${feature} tests in ${bot_name}..."
 echo "$output" | tail -20
 
-exit 0
+if [ $exit_code -eq 0 ]; then
+  # Notify Eir that we just passed some tests for this feature
+  # We run this in the background to avoid slowing down the hook
+  (cd /Users/abby/code/elixir_bots && make notify-eir EVENT="Just passed :${feature} tests in ${bot_name}!" >/dev/null 2>&1) &
+fi
+
+exit $exit_code

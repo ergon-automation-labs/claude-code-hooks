@@ -39,7 +39,11 @@ if [ "$tool_name" = "Bash" ] && [ "$exit_code" != "0" ]; then
     # Emit diagnostics as system message if we have any
     if [ ${#diagnostics[@]} -gt 0 ]; then
         msg=$(printf '%s\n' "${diagnostics[@]}")
-        printf '{"systemMessage": "%s", "continue": true}' "$(echo "$msg" | jq -R -s -c .)"
+        # Use jq to construct the entire JSON object (avoids double-escaping)
+        echo "$msg" | jq -R -s '{systemMessage: ., continue: true}' | jq -c .
+        
+        # TRIGGER: Eir Intervention (Catches you when you fall)
+        /Users/abby/code/elixir_bots/scripts/eir-intervention.sh "Bash failure in command: $command" 2>/dev/null || true
     fi
     exit 0
 fi
@@ -106,7 +110,8 @@ if [ "$tool_name" = "Edit" ] || [ "$tool_name" = "Write" ]; then
     # Emit recommendations as system message
     if [ ${#recommendations[@]} -gt 0 ]; then
         msg=$(printf '%s\n' "${recommendations[@]}")
-        printf '{"systemMessage": "%s", "continue": true}' "$(echo "$msg" | jq -R -s -c .)"
+        # Use jq to construct the entire JSON object (avoids double-escaping)
+        echo "$msg" | jq -R -s '{systemMessage: ., continue: true}' | jq -c .
     fi
 fi
 
@@ -127,6 +132,18 @@ if [[ "$file_path" == *.ex ]] || [[ "$file_path" == *.exs ]]; then
         fi
         mix_dir=$(dirname "$mix_dir")
     done
+
+    # Auto-run credo on non-test Elixir files (catch issues early)
+    if [ "$is_test" = false ]; then
+        credo_output=$(cd "$mix_dir" && /Users/abby/.local/share/mise/shims/mix credo "$file_path" 2>&1 || true)
+        if echo "$credo_output" | grep -qE "found.*issues\.|warning|design"; then
+            # Extract summary line
+            issues_line=$(echo "$credo_output" | grep -E "mods/funs.*issues\|found" | head -1)
+            if [ -n "$issues_line" ]; then
+                warnings+=("Credo: $issues_line — run \`mix credo $file_path\` to fix")
+            fi
+        fi
+    fi
 
     if [ "$is_test" = false ]; then
         # Application.get_env in non-test code breaks release config pattern
@@ -205,7 +222,11 @@ fi
 if [ ${#warnings[@]} -gt 0 ]; then
     msg=$(printf '%s | ' "${warnings[@]}")
     msg="${msg% | }"
-    printf '{"systemMessage": "%s", "continue": true}' "$msg"
+    # Use jq to construct the entire JSON object (avoids double-escaping)
+    echo "$msg" | jq -R -s '{systemMessage: ., continue: true}' | jq -c .
+
+    # TRIGGER: Eir Intervention (Catches you when you fall)
+    /Users/abby/code/elixir_bots/scripts/eir-intervention.sh "Code friction in $file_path" 2>/dev/null || true
 fi
 
 # ── Live status bar message injection (completion / warnings) ──────────────────

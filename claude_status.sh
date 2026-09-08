@@ -122,6 +122,15 @@ wrong_turn_indicator=""
 if [ "$wrong_turn_count" -gt 0 ] 2>/dev/null; then
   wrong_turn_indicator=$(printf '%b' " ${DIM}|${RST} ${RED}⚠️ ${wrong_turn_count}WT${RST}")
 fi
+
+# --- Open work points (work_tracker.py, 2026-09-05) ---
+# Ambient reminder: 🔨N means N work points are open (start/note/finish).
+# Reminds BOTH Abby and the agent that tracked work is in flight.
+wp_count=$("$HOME/code/elixir_bots/scripts/work_tracker.py" count 2>/dev/null || echo 0)
+wp_indicator=""
+if [ "${wp_count:-0}" -gt 0 ] 2>/dev/null; then
+  wp_indicator=$(printf '%b' " ${DIM}|${RST} ${YELLOW}🔨${wp_count}WP${RST}")
+fi
 # TCP accept alone doesn't prove Postgres is behind the port (stale
 # port-forwards, unrelated services, etc. all accept too) — gate on a real
 # pg_isready protocol probe once the cheap TCP check passes.
@@ -313,13 +322,13 @@ if [ -f /tmp/.claude_async_task ]; then
   async_indicator=$(printf '%b' " ${DIM}|${RST} 🔄 ${MAGENTA}${async_type}${RST}")
 fi
 
-prefix=$(printf '%b' "${repo_context}${wrong_turn_indicator} ${DIM}|${RST} ${model_display} ${CYAN}${current_time}${RST} ${DIM}|${RST} ${task_indicator}${async_indicator}")
+prefix=$(printf '%b' "${repo_context}${wrong_turn_indicator}${wp_indicator} ${DIM}|${RST} ${model_display} ${CYAN}${current_time}${RST} ${DIM}|${RST} ${task_indicator}${async_indicator}")
 
 # --- ROTATING DISPLAYS (with task title featured) ---
 # Compute both rotating displays independently
 cycle_time=$(( $(date +%s 2>/dev/null || echo 0) / 3 ))
 display=$(( cycle_time % 8 ))        # Workspace display (8 panels)
-display_infra=$(( (cycle_time + 1) % 13 ))  # Infrastructure display (13 panels, offset by 1)
+display_infra=$(( (cycle_time + 1) % 5 ))  # Infrastructure display (5 panels, offset by 1)
 
 case $display in
   0)
@@ -518,62 +527,7 @@ case $display_infra in
     rotating_infra=$(printf '%b' "${BOLD_BLUE}🔗 NATS:${nats_cluster}${RST} ${DIM}(${cluster_name})${RST}")
     ;;
   1)
-    # Display 1: Bridge Health
-    bridge_status=$(check_bridge_health)
-    rotating_infra=$(printf '%b' "🌉 Bridge: ${bridge_status}")
-    ;;
-  2)
-    # Display 2: LLM Bot Health
-    llm_status=$(check_bot_health "llm")
-    rotating_infra=$(printf '%b' "🤖 LLM: ${llm_status}")
-    ;;
-  3)
-    # Display 3: GTD Bot Health
-    gtd_status=$(check_bot_health "gtd")
-    rotating_infra=$(printf '%b' "🤖 GTD: ${gtd_status}")
-    ;;
-  4)
-    # Display 4: Synapse Bot Health
-    synapse_status=$(check_bot_health "synapse")
-    rotating_infra=$(printf '%b' "🤖 Synapse: ${synapse_status}")
-    ;;
-  5)
-    # Display 5: PARA Bot Health
-    para_status=$(check_bot_health "para")
-    rotating_infra=$(printf '%b' "🤖 PARA: ${para_status}")
-    ;;
-  6)
-    # Display 6: Graphify Cache Health
-    gc_status=$(check_bot_health "graphify_cache")
-    rotating_infra=$(printf '%b' "🤖 Graphify: ${gc_status}")
-    ;;
-  7)
-    # Display 7: Job Scheduler Health
-    js_status=$(check_bot_health "job_scheduler")
-    rotating_infra=$(printf '%b' "🤖 Sched: ${js_status}")
-    ;;
-  8)
-    # Display 8: Companion Health
-    comp_status=$(check_bot_health "companion")
-    rotating_infra=$(printf '%b' "🤖 Comp: ${comp_status}")
-    ;;
-  9)
-    # Display 9: Proof-of-Validation Status
-    proof_status=$(check_proof_validation)
-    rotating_infra=$(printf '%b' "✔️  Push-Validated: ${proof_status}")
-    ;;
-  10)
-    # Display 10: Mini Connectivity
-    mini_status=$(check_mini_connectivity)
-    rotating_infra=$(printf '%b' "🖥️  Mini: ${mini_status}")
-    ;;
-  11)
-    # Display 11: Pending Deployment
-    deployment_status=$(check_pending_deployment)
-    rotating_infra=$(printf '%b' "📤 Deploy: ${deployment_status}")
-    ;;
-  12)
-    # Display 12: Critical Bot Summary
+    # Display 1: Bot Health Summary
     b_stat=$(check_bridge_health)
     l_stat=$(check_bot_health "llm")
     g_stat=$(check_bot_health "gtd")
@@ -584,14 +538,27 @@ case $display_infra in
     c_stat=$(check_bot_health "companion")
     rotating_infra=$(printf '%b' "🤖 B:${b_stat} L:${l_stat} G:${g_stat} S:${s_stat} P:${p_stat} GC:${gc_stat} JS:${js_stat} C:${c_stat}")
     ;;
+  2)
+    # Display 2: Proof-of-Validation Status
+    proof_status=$(check_proof_validation)
+    rotating_infra=$(printf '%b' "✔️  Push-Validated: ${proof_status}")
+    ;;
+  3)
+    # Display 3: Mini Connectivity
+    mini_status=$(check_mini_connectivity)
+    rotating_infra=$(printf '%b' "🖥️  Mini: ${mini_status}")
+    ;;
+  4)
+    # Display 4: Pending Deployment
+    deployment_status=$(check_pending_deployment)
+    rotating_infra=$(printf '%b' "📤 Deploy: ${deployment_status}")
+    ;;
   *)
     rotating_infra=$(printf '%b' "?")
     ;;
 esac
 
 # --- OUTPUT: Fixed header on line 1, two rotating displays on lines 2-3 ---
-printf '%b\n' "$prefix"
-printf '  %s\n' "$rotating"
-printf '  %s\n' "$rotating_infra"
+		printf '%b\n%b\n%b\n' "$prefix" "$rotating" "$rotating_infra"
 
 } 2>/dev/null || printf "status ready\n"

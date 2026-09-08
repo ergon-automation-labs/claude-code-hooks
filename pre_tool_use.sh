@@ -6,6 +6,36 @@ input=$(cat)
 tool_name=$(echo "$input" | jq -r '.tool_name // empty')
 command=$(echo "$input" | jq -r '.tool_input.command // empty')
 file_path=$(echo "$input" | jq -r '.tool_input.file_path // empty')
+cwd=$(echo "$input" | jq -r '.cwd // empty')
+session_id=$(echo "$input" | jq -r '.session_id // "unknown"')
+
+# Block manual surface scaffolding in surfaces/ directory
+if [ "$tool_name" = "Bash" ]; then
+  if echo "$command" | grep -qE "cp -r|mkdir" && echo "$command" | grep -q "surfaces/"; then
+    echo "⚠️  Manual surface scaffolding detected!" >&2
+    echo "Please use the established setup scripts to ensure correct naming and configuration:" >&2
+    echo "  - LiveView: surfaces/elixir/liveview-surface-template/setup_new_surface.sh" >&2
+    echo "  - TUI: surfaces/golang_tui/k9s-style-template/setup_new_surface.sh" >&2
+    exit 0 # Warn but don't block
+  fi
+fi
+
+# Friction: manual Elixir runs bypass the Makefile contract. Prod facts come
+# from salt pillars, LaunchDaemons plists, and bot logs — never from a
+# hand-run with dev defaults (2026-09-07: a manual `mix run` against dev port
+# 4223 got recorded in runtime.exs comments as a production observation).
+if [ "$tool_name" = "Bash" ]; then
+  if echo "$command" | grep -qE "(^|[;&| ])(mix run|iex -S mix|elixir -S mix run)( |$|;)" \
+     && echo "$cwd" | grep -qE "^/Users/abby/code/(bots|elixir_bots)"; then
+    echo "⚠️  mix run is verbotten in bot repos — the Makefile is the contract:" >&2
+    echo "   make test | make check | make release | make <deploy-target>" >&2
+    echo "   Prod facts: salt pillars, LaunchDaemons plists, /var/log/bot_army logs." >&2
+    # Zero-effort friction candidate (same schema as wrong_turn_detect.py);
+    # classify later via wrong-turn flow — dismissal here = prevented.
+    printf '%s\n' "{\"id\":\"wt-$(date +%Y%m%d%H%M%S)-$$_$(echo $RANDOM)$RANDOM\",\"ts\":\"$(date +%Y-%m-%dT%H:%M:%S)\",\"session_id\":\"$session_id\",\"trigger\":\"manual_mix_run\",\"agent_action\":$(printf '%s' "$command" | jq -Rs .),\"correction_text\":null,\"model\":null,\"prompt\":null,\"status\":\"unclassified\"}" >> "$HOME/code/elixir_bots/.cache/wrong_turns/candidates.jsonl"
+    exit 0 # Warn but don't block
+  fi
+fi
 
 # Block writes to system directories (Edit/Write tools)
 if [ "$tool_name" = "Edit" ] || [ "$tool_name" = "Write" ]; then
@@ -95,6 +125,18 @@ if echo "$command" | grep -q "^git push"; then
   #    echo "Create a feature branch and push there instead."
   #    exit 2
   #fi
+fi
+
+# --- Work-point tracker nudge (2026-09-05) ---
+# git commit/push = the natural work boundary. If tracked work is open, remind
+# to finish it; if none is open and multi-step work is starting, remind to open one.
+if echo "$command" | grep -qE "git commit|git push|make push|publish-release"; then
+  wp=$("$HOME/code/elixir_bots/scripts/work_tracker.py" count 2>/dev/null)
+  if [ "${wp:-0}" -gt 0 ] 2>/dev/null; then
+    echo "🔨 ${wp} open work point(s) — does this commit finish one? python3 ~/code/elixir_bots/scripts/work_tracker.py finish --task '<name>' --note '<proof>'" >&2
+  else
+    echo "🔨 no open work points — starting multi-step/multi-session work? python3 ~/code/elixir_bots/scripts/work_tracker.py start --task '<slug>' --note '...'" >&2
+  fi
 fi
 
 # --- Live status bar message injection (long-running commands only) ---
