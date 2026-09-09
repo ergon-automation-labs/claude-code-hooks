@@ -97,7 +97,7 @@ fi
 
 # Output as system message if we found anything
 if [ -n "$suggestions" ]; then
-  printf '{"systemMessage": "Related: %s", "continue": true}' "$suggestions"
+  jq -n --arg msg "Related: $suggestions" '{systemMessage: $msg, continue: true}'
 fi
 
 exit 0
