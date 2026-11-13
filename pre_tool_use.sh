@@ -52,6 +52,15 @@ if [ "$tool_name" != "Bash" ]; then
   exit 0
 fi
 
+# Block `rg -rn` and kin: in ripgrep -r is --replace, so the search prints every match as "n".
+# Matches a short-flag cluster holding both r and n (-rn, -nr, -inr ...) and the `-r n` pair.
+# Guard id: rg-replace-flag (config/guards.jsonl). Covers harnesses that install this hook only.
+if echo "$command" | grep -qE '(^|[[:space:];&|(])(rtk[[:space:]]+)?rg[[:space:]]([^|;&]*[[:space:]])?(-[a-zA-Z]*r[a-zA-Z]*n[a-zA-Z]*|-[a-zA-Z]*n[a-zA-Z]*r[a-zA-Z]*|-r[[:space:]]+n)([[:space:]]|$)'; then
+  echo "BLOCKED: 'rg -rn' / '-nr' / '-r n' — in ripgrep -r is --replace, not recursive; every match prints as the letter n." >&2
+  echo "Use:  rg -n \"pattern\" path      (ripgrep is recursive by default)" >&2
+  exit 2
+fi
+
 # Check for NATS prod port in dev context — allow PARA writes, GTD commands, Claude triggers, and diagnostic tools
 if echo "$command" | grep -q "nats://localhost:4222"; then
   # Allow: para.* (PARA filesystem writes), bridge.* (project/task/goal management), GTD operations, Claude triggers, diagnostic commands
