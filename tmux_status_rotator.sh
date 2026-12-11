@@ -23,10 +23,13 @@ get_bridge_latency() {
 get_streak() {
   local last_ts; last_ts=$(tail -n 1 .cache/wrong_turns/tally.jsonl 2>/dev/null | grep -o '"ts": "[^"]*"' | cut -d'"' -f4)
   if [[ -z "$last_ts" ]]; then echo "∞"; return; fi
-  local last_sec; last_sec=$(date -j -f "%Y-%m-%dT%H:%M:%S%z" "$last_ts" "+%s" 2>/dev/null || date -d "$last_ts" "+%s" 2>/dev/null)
+  # The ledger writes "+00:00" (or "Z"); BSD date's %z only reads "+0000", so normalise first.
+  # An unparsable stamp is "?", never an epoch-zero streak of 20,000 days.
+  local stamp; stamp=$(echo "$last_ts" | sed -E 's/Z$/+0000/; s/([+-][0-9]{2}):([0-9]{2})$/\1\2/; s/\.[0-9]+([+-])/\1/')
+  local last_sec; last_sec=$(date -j -f "%Y-%m-%dT%H:%M:%S%z" "$stamp" "+%s" 2>/dev/null || date -d "$last_ts" "+%s" 2>/dev/null)
+  if [[ ! "$last_sec" =~ ^[0-9]+$ ]]; then echo "?"; return; fi
   local now_sec; now_sec=$(date +%s)
-  local diff=$(( (now_sec - last_sec) / 86400 ))
-  echo "$diff"
+  echo $(( (now_sec - last_sec) / 86400 ))
 }
 
 get_system_event_message() {
