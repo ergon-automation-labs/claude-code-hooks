@@ -51,6 +51,15 @@ ln -s $(pwd)/related_files.sh ~/.claude/hooks/related_files.sh
 
 Then register hooks in `~/.claude/settings.json` or your project's `.claude/settings.json`.
 
+## Changing a hook
+
+The hooks are live in every session the moment the file changes, so check before pushing:
+
+```bash
+make check   # bash -n + executable bit on every hook (shellcheck too, when installed)
+make push    # check, refuse a dirty tree, then push
+```
+
 ## Hook Input Format
 
 All hooks receive JSON on stdin:
