@@ -245,7 +245,7 @@ check_mini_connectivity() {
 # Check a bot's health via its .health subject
 check_bot_health() {
   local bot_name=$1
-  local nats_port=$(detect_nats_cluster)
+  local nats_port; nats_port=$(detect_nats_cluster)
   if [ "$nats_port" = "none" ]; then
     echo "⚫"
     return

@@ -125,17 +125,6 @@ for pattern in "${destructive_patterns[@]}"; do
   fi
 done
 
-# Check for git push to main/master
-if echo "$command" | grep -q "^git push"; then
-  # Get current branch
-  branch=$(git branch --show-current 2>/dev/null)
-  #if [ "$branch" = "main" ] || [ "$branch" = "master" ]; then
-  #    echo "BLOCKED: Direct push to $branch branch is not recommended."
-  #    echo "Create a feature branch and push there instead."
-  #    exit 2
-  #fi
-fi
-
 # --- Work-point tracker nudge (2026-09-05) ---
 # git commit/push = the natural work boundary. If tracked work is open, remind
 # to finish it; if none is open and multi-step work is starting, remind to open one.

@@ -12,14 +12,14 @@ SCRIPTS := $(wildcard *.sh)
 help:  ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
 
-check:  ## Syntax-check every hook (bash -n), executable bits, and shellcheck when installed
+check:  ## Syntax-check every hook (bash -n), executable bits, and shellcheck (warning level) when installed
 	@fail=0; \
 	for f in $(SCRIPTS); do \
 		bash -n "$$f" || { echo "❌ syntax: $$f"; fail=1; }; \
 		[ -x "$$f" ] || { echo "❌ not executable: $$f"; fail=1; }; \
 	done; \
 	if command -v shellcheck >/dev/null 2>&1; then \
-		shellcheck -S error $(SCRIPTS) || fail=1; \
+		shellcheck -S warning $(SCRIPTS) || fail=1; \
 	else \
 		echo "ℹ️  shellcheck not installed; ran bash -n only"; \
 	fi; \

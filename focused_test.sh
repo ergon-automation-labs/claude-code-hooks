@@ -99,10 +99,10 @@ fi
 trap 'rmdir "$lock_dir" 2>/dev/null' EXIT
 
 # Run focused tests for this feature tag
-cd "$bot_root"
+cd "$bot_root" || exit 0
 
 # Compilation guard: check if the project compiles before running tests
-compile_output=$(MIX_ENV=test /Users/abby/.local/share/mise/shims/mix compile 2>&1)
+compile_output=$(MIX_ENV="test" /Users/abby/.local/share/mise/shims/mix compile 2>&1)
 compile_exit=$?
 if [ $compile_exit -ne 0 ]; then
   bot_name=$(basename "$bot_root")
@@ -112,7 +112,7 @@ if [ $compile_exit -ne 0 ]; then
 fi
 
 # Try tag-based first
-output=$(MIX_ENV=test /Users/abby/.local/share/mise/shims/mix test --only "$feature" --trace 2>&1)
+output=$(MIX_ENV="test" /Users/abby/.local/share/mise/shims/mix test --only "$feature" --trace 2>&1)
 exit_code=$?
 
 # Check if any tests actually ran (tag might not exist yet)
@@ -149,7 +149,7 @@ if [ "$test_count" = "0" ] || [ -z "$test_count" ]; then
     if [ -n "$test_files" ]; then
       bot_name=$(basename "$bot_root")
       echo "Running path-matched tests for :${feature} in ${bot_name}..."
-      MIX_ENV=test /Users/abby/.local/share/mise/shims/mix test $test_files --trace 2>&1 | tail -20
+      MIX_ENV="test" /Users/abby/.local/share/mise/shims/mix test $test_files --trace 2>&1 | tail -20
       exit 0
     fi
   fi
